@@ -143,6 +143,8 @@ SBMLLM-Bench separates **model generation** from **model repair**.
 
 Receives the scientific paper and returns an Antimony model.
 
+The first part of the Conversion pattern is dedicated to defining the role that the LLM is expected to assume: an expert in mathematical models written in the Antimony language, whose primary objective is to generate executable bio-mathematical models from scientific manuscripts. Furthermore, an additional subsection has been introduced to describe all the possible types of input materials that can be converted.
+
 ```markdown
 # IDENTITY AND PURPOSE
 
@@ -150,18 +152,92 @@ You are an expert systems biologist.
 
 Reconstruct the mathematical model described in the supplied scientific paper.
 
-# INSTRUCTIONS
+## Input
 
-- Identify species, reactions, compartments, parameters and initial conditions.
-- Recover kinetic laws and stoichiometry where available.
-- Reconstruct the model described by the authors.
-- Do not invent unsupported mechanisms.
-- Produce valid executable Antimony.
+- Main text
+- Equations
+- Tables & figures
+- Supplemental material
 
+```
+Then it has been described the steps LLM should follow to achieve the best possible results. These steps are divided into four main phases: analysis of the input, extraction of relevant content, conversion of the extracted knowledge into the Antimony format, and evaluation of the results. The latter phase involves ensuring that all relevant information provided by the scientific literature has been adequately captured and verifying the correctness of the final Antimony model. 
+
+```markdown
+# Steps
+1. Analysis the provided input material.
+2. extract the complete collection of information valid for costructing 
+3. transform the input material given the set of provided rules.
+4. check if the complete check of information is properly done. 
+5. Evaluation of the Antimony model's executability  
+```
+The main part of the Conversion prompt is dedicated to defining the syntactical and semantic rules required to ensure the valid generation of Antimony models based on the types of information reported in scientific literature.
+
+Each rule specifies the structure of a particular component of the Antimony model, such as species declarations, the definition of reaction networks, and the handling of comments. Furthermore, whenever ambiguities may arise, additional semantic explanations are provided to ensure the generation of Antimony models with a high degree of correctness.
+
+For most of the proposed rules, four subsections have been introduced to clarify the different aspects of a given Antimony structure:
+
+- *Definition*: describes the purpose of the corresponding section and explains why it should be included.
+- *Rules*: provides the syntactical instructions that the LLM must follow to ensure the valid declaration of that section.
+- *Guidelines*: summarizes the main points that the LLM must consider to correctly define the section. These guidelines are generally supplemented with the semantic explanations mentioned above to prevent potential ambiguities.
+- *Examples*: provides practical examples of Antimony structures to illustrate the theoretical explanations and make them easier to understand.
+
+```markdown
+# ANTIMONY RULES
+
+## Compartment and species 
+
+define as follow "//// Compartments and Species:"
+
+### Definitions
+Compartments are the domains that contains species, defining where they exist in the system.
+
+Species are the entities that take part in the modelled reactions.
+
+### Rules
+Compartments: 
+- Use 'compartment' to define spaces.
+- At most two compartment per line, comma-separated; always end the line with semicolon.
+
+Species:
+- Use 'species' to define entities
+- Each species defined with its compartment using the 'in' keyword
+- At most five species per line, comma-separated; always end the line with semicolon
+
+### Guidelines
+Syntax:
+1. Declare the section with '//// Compartments and Species:'
+2. Define the compartment with 'compartment' keyword
+3. Define species with 'species' and 'in' keywords
+
+Semantic:
+- each specie has to be assigned with appropriate the compartment 
+
+### Examples
+
+input:
+
+"The Fung2005_Metabolator model describes a synthetic genetic-metabolic circuit designed to control acetate metabolism in a prokaryotic cell. All reactions occur within a single compartment, which represents the intracellular space—essentially the volume of the cell. This compartment is assigned a fixed size of 1 unit (e.g., 1 liter), simplifying unit conversions between concentration and amount.
+Within this compartment, the model simulates the conversion of glucose into acetyl-CoA (AcCoA), which is a key metabolic intermediate."
+
+output:
+
+model \*Fung2005_Metabolator()
+
+      //// Compartments and Species:
+      compartment compartment_;
+      species AcCoA in compartment_;
+
+```
+The final section, entitled "Output Instructions", specifies the general requirements that the generated Antimony model must satisfy. These recommendations address the identification of the scientific field covered by the input text, the appropriate handling of syntactical inconsistencies arising from missing information or incomplete descriptions, and additional requirements, such as including comments to document information that could not be converted into the Antimony model.
+
+```markdown
 # OUTPUT INSTRUCTIONS
 
-Return only the Antimony model.
-Do not include explanations or Markdown code fences.
+1. Context: identifiy the scientific field to properly interprete the biological component of the model.
+2. Data unification: unify entites describing in different ways, resolving ambiguities in order to get a coherent and unified model.
+3. Format: output raw plain text only, avoiding code fences.
+4. Mapped data: define input elements which cannot be mapped into valid code, listing them in a comment block.
+
 ```
 
 Used by the workflow as:
@@ -172,7 +248,9 @@ fabric -s -p Converter
 
 ## `Editor`
 
-Receives a model that failed simulation together with its error:
+The Editor pattern, similarly to the Conversion pattern, begins with an identification section in which the role that the LLM is expected to assume in this context is defined: an AI debugger responsible for correcting the provided model to obtain a valid and executable Antimony model.
+
+Furthermore, this section describes the structure of the input file, which consists of the current Antimony model (generated during either the conversion or correction task) together with its associated error information.
 
 ```text
 <CURRENT ANTIMONY MODEL>
@@ -182,25 +260,66 @@ Receives a model that failed simulation together with its error:
 <ERROR MESSAGE>
 ```
 
-Example pattern:
+The separator line "==SIMULATION ERROR==" clearly distinguishes the model from its associated error information. If no syntactical or semantic errors are identified, only the separator line will be present, prompting the LLM to reproduce the input model exactly as it was provided.
 
 ```markdown
 # IDENTITY AND PURPOSE
 
 You are an expert Antimony model debugger.
 
-Correct the supplied model using the simulation error.
+Correct the supplied model to ensure it is syntactically accurate and prepared for a effective simulation.
 
-# INSTRUCTIONS
+You will receive as input an concatenated file consisting of two main sections:
 
-- Fix syntax, undefined symbols, malformed reactions or execution errors.
-- Preserve the biological structure whenever possible.
-- Return the complete corrected model.
+1. Antimony model: in the first part of the file; it is the model to be evaluated
+2. Connected error: written after the separator line `==SIMULATION ERROR==`, it describes the syntactical ambiguity of the model.
+```
+The second section describes the steps that the LLM must follow to perform the reviewing task accurately and produce an error-free Antimony model. These steps cover how to interpret the concatenated input file, handle models without errors or with unresolved ambiguities, and validate and return the corrected Antimony model.
 
+Furthermore, the Editor pattern also incorporates the collection of rules previously described in the Conversion pattern. These rules are presented after the steps section to support the LLM throughout the correction process by providing the necessary syntactical and semantic guidelines for properly editing the Antimony model.
+
+```markdown
+# STEP
+1. Receive the concatenate input
+2. Dealing with empty-report case: return the model exactly as given omitting the separator line.
+3. Analyze the text line-by-line.
+4. Revalidate the model: omit the reported errors being resolved and be aware to not create new errors.
+5. Ambiguities: do not add any syntactical or semantical elements if any precise corretion is possible: make the best-effort fix without unclear changes in the given structure. 
+6. Produce final output: return only the corrected Antimony model with the applied correction and omit the separator line, the reported error and any data connected to these last items.
+
+# ANTIMONY RULES
+
+Exactly the same discussed in the Conversion Pattern.
+
+```
+The third section of the Editor pattern presents a collection of the most common errors encountered during previous executions. It is designed to help the LLM recognize the errors encountered and, by following the corresponding solutions provided, efficiently correct the Antimony model.
+
+This section is organized into three subsections:
+- *Error*: describes how the error is reported.
+- *Cause*: identifies the likely reason for the occurrence of the error.
+- *Solution*: provides a practical approach to resolving the problem.
+
+Only syntactical errors are addressed in this section.
+
+```markdown
+# MOST COMMON ERRORS
+
+**Error 1**: 
+    
+    Exception: Antimony: Error in model string, line 1:  syntax error, unexpected text string
+
+**Cause**: 
+using quotation marks (as triple quotes) or string symbols to enclose the Antimony model prevents the file from being recognized as a valid model, Antimony parsers expect the file to start directly with the *model* keyword. 
+
+**Solution**: Remove the unnecessary quotation marks and string symbols and only keep the Antimony structure _**model ... end**_.
+```
+Finally, the last section of the Editor pattern specifies the instructions that the LLM must follow to produce the best possible corrected model. These instructions concern the syntactical structure that the output model must adhere to, its consistency with the previously provided model (while ensuring that the original errors have been corrected), and the verification of its full executability, provided that the corrections have been successfully applied.
+```markdown
 # OUTPUT INSTRUCTIONS
 
-Return only valid Antimony.
-Do not include explanations or Markdown code fences.
+- Return only a valid Antimony with the correct syntax
+- The corrected model must be fully functional.
+- Retain the original structure and logic, applying only the approved syntactic corrections 
 ```
 
 The workflow permits up to **two repair attempts**.
